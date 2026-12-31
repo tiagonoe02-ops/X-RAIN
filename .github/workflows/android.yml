@@ -19,36 +19,33 @@ jobs:
       - name: Obter ficheiros do repositorio
         uses: actions/checkout@v4
 
-      - name: Configurar Java 17
+      - name: Configurar Java
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
 
       - name: Preparar Android SDK
-        shell: bash
         run: |
           echo "ANDROID_HOME=$ANDROID_HOME"
           echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
           echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
 
-      - name: Instalar componentes Android
+      - name: Aceitar licencas e instalar SDK
         shell: bash
         run: |
-          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
 
-          if [ ! -f "$SDKMANAGER" ]; then
-            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
-          fi
-
-          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
+          if [ -z "$SDKMANAGER" ]; then
             echo "ERRO: sdkmanager nao encontrado."
             exit 1
           fi
 
           yes | "$SDKMANAGER" --licenses || true
 
-          "$SDKMANAGER" "platform-tools" "platforms;android-37"
+          yes | "$SDKMANAGER" \
+            "platform-tools" \
+            "platforms;android-37"
 
       - name: Extrair projecto Android
         shell: bash
@@ -56,7 +53,7 @@ jobs:
           ZIP=$(find . -maxdepth 1 -type f -iname "*.zip" | head -n 1)
 
           if [ -z "$ZIP" ]; then
-            echo "ERRO: ZIP do projecto nao encontrado."
+            echo "ERRO: ZIP nao encontrado."
             exit 1
           fi
 
@@ -66,7 +63,7 @@ jobs:
           ROOT=$(find extracted -name settings.gradle.kts -type f -printf '%h\n' | head -n 1)
 
           if [ -z "$ROOT" ]; then
-            echo "ERRO: settings.gradle.kts nao encontrado no ZIP."
+            echo "ERRO: settings.gradle.kts nao encontrado."
             exit 1
           fi
 
@@ -80,10 +77,9 @@ jobs:
           rm -rf extracted
 
       - name: Verificar Gradle Wrapper
-        shell: bash
         run: |
           if [ ! -f gradlew ]; then
-            echo "ERRO: gradlew nao encontrado no projecto."
+            echo "ERRO: gradlew nao encontrado."
             exit 1
           fi
 
