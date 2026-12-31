@@ -1,4 +1,3 @@
-
 name: RAIO-X Redes Móveis APK
 
 on:
@@ -26,13 +25,30 @@ jobs:
           distribution: temurin
           java-version: '17'
 
-      - name: Configurar Android SDK
-        uses: android-actions/setup-android@v3
-
-      - name: Instalar plataforma Android 37
+      - name: Preparar Android SDK
+        shell: bash
         run: |
-          yes | sdkmanager --licenses || true
-          sdkmanager "platforms;android-37"
+          echo "ANDROID_HOME=$ANDROID_HOME"
+          echo "$ANDROID_HOME/cmdline-tools/latest/bin" >> "$GITHUB_PATH"
+          echo "$ANDROID_HOME/platform-tools" >> "$GITHUB_PATH"
+
+      - name: Instalar componentes Android
+        shell: bash
+        run: |
+          SDKMANAGER="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+
+          if [ ! -f "$SDKMANAGER" ]; then
+            SDKMANAGER=$(find "$ANDROID_HOME/cmdline-tools" -name sdkmanager -type f | head -n 1)
+          fi
+
+          if [ -z "$SDKMANAGER" ] || [ ! -f "$SDKMANAGER" ]; then
+            echo "ERRO: sdkmanager nao encontrado."
+            exit 1
+          fi
+
+          yes | "$SDKMANAGER" --licenses || true
+
+          "$SDKMANAGER" "platform-tools" "platforms;android-37"
 
       - name: Extrair projecto Android
         shell: bash
@@ -44,44 +60,35 @@ jobs:
             exit 1
           fi
 
-          echo "A extrair: $ZIP"
-          unzip -oq "$ZIP" -d .
+          mkdir -p extracted
+          unzip -oq "$ZIP" -d extracted
 
-          if [ ! -f settings.gradle.kts ]; then
-            echo "ERRO: settings.gradle.kts nao encontrado."
+          ROOT=$(find extracted -name settings.gradle.kts -type f -printf '%h\n' | head -n 1)
+
+          if [ -z "$ROOT" ]; then
+            echo "ERRO: settings.gradle.kts nao encontrado no ZIP."
             exit 1
           fi
+
+          cp -a "$ROOT"/. .
 
           if [ ! -f app/build.gradle.kts ]; then
             echo "ERRO: app/build.gradle.kts nao encontrado."
             exit 1
           fi
 
-      - name: Configurar Gradle 9.3.1
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '9.3.1'
+          rm -rf extracted
 
-      - name: Criar Gradle Wrapper
+      - name: Verificar Gradle Wrapper
+        shell: bash
         run: |
-          gradle wrapper --gradle-version 9.3.1
+          if [ ! -f gradlew ]; then
+            echo "ERRO: gradlew nao encontrado no projecto."
+            exit 1
+          fi
+
           chmod +x gradlew
-
-      - name: Preparar assinatura Debug
-        run: |
-          keytool -genkeypair \
-            -v \
-            -keystore debug.keystore \
-            -storepass android \
-            -alias androiddebugkey \
-            -keypass android \
-            -keyalg RSA \
-            -keysize 2048 \
-            -validity 10000 \
-            -dname "CN=Android Debug,O=Android,C=US"
-
-      - name: Verificar Gradle
-        run: ./gradlew --version
+          ./gradlew --version
 
       - name: Compilar APK
         run: ./gradlew testDebugUnitTest assembleDebug --stacktrace
